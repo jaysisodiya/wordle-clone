@@ -9,10 +9,9 @@ let newGameButton;
 let keyboardContainer;
 
 // --- Game State ---
-const words = [
-  "apple", "grape", "mango", "melon", "peach",
-  "pears", "plums", "guava", "lemon", "berry"
-];
+// Word lists come from words.js, which is loaded first.
+const words = ANSWER_WORDS;
+const validGuesses = new Set(VALID_GUESS_WORDS);
 let targetWord = "";
 let attemptsRemaining = 6;
 let currentAttempt = 0; // Tracks the current row in the grid
@@ -168,6 +167,10 @@ function processSubmit() { // Renamed from handleGuess to reflect it's a submiss
   }
   if (currentGuessLetters.length < 5) {
     displayMessage("Not enough letters. Please enter a 5-letter word.", "error");
+    return;
+  }
+  if (!validGuesses.has(currentGuessLetters.join(''))) {
+    displayMessage("Not in word list.", "error");
     return;
   }
 
@@ -478,6 +481,19 @@ function testInputValidation_InvalidLength() {
 
 }
 
+function testInputValidation_NotInWordList() {
+  resetGameStateForTest();
+  targetWord = "crane";
+  currentGuessLetters = ['z','z','z','z','z'];
+  processSubmit();
+  assertEquals("Not in word list.", messageAreaElement.textContent, "testInputValidation_NotInWordList - Message");
+  assertEquals(0, currentAttempt, "testInputValidation_NotInWordList - Attempt not consumed");
+
+  currentGuessLetters = ['c','r','a','n','e'];
+  processSubmit();
+  assertEquals(true, gameOver, "testInputValidation_NotInWordList - Real word accepted");
+}
+
 function testInputValidation_InvalidChars() {
   resetGameStateForTest();
   targetWord = "tests";
@@ -564,6 +580,7 @@ function runAllTests() {
   // Input validation tests (rely on guessInputElement and messageAreaElement)
   if (guessInputElement && messageAreaElement) {
     testInputValidation_InvalidLength();
+    testInputValidation_NotInWordList();
     testInputValidation_InvalidChars(); // Checks behavior with non-alpha
   } else {
     console.warn("Skipping input validation tests as DOM elements not found.");

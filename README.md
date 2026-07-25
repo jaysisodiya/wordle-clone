@@ -1,6 +1,8 @@
 # Wordle Clone
 
-A small browser Wordle clone with no dependencies and no build step: `index.html`, `style.css`, `script.js`.
+A small browser Wordle clone with no dependencies and no build step: `index.html`, `style.css`, `script.js`, `words.js`.
+
+`words.js` holds the word lists: `ANSWER_WORDS` (2315 possible target words) and `VALID_GUESS_WORDS` (14855 words accepted as guesses).
 
 ## Running
 
