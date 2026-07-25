@@ -1,18 +1,5 @@
 // JavaScript for Wordle game logic will be added here
 
-const words = [
-  "apple",
-  "grape",
-  "mango",
-  "melon",
-  "peach",
-  "pears",
-  "plums",
-  "guava",
-  "lemon",
-  "berry"
-];
-
 // --- DOM Elements ---
 let gameGridElement;
 let guessInputElement; // This is the text input field, might be less used with on-screen keyboard
@@ -80,17 +67,19 @@ function updateKeyboardFeedback(feedbackResults) {
     feedbackResults.forEach(fb => {
         const keyElement = document.querySelector(`.key[data-key="${fb.letter.toLowerCase()}"]`);
         if (keyElement) {
+            // Remember the best colour already known for this key before clearing it
+            const wasGreen = keyElement.classList.contains('correct-position');
+            const wasYellow = keyElement.classList.contains('correct-letter');
+
             // Clear existing feedback first, but don't remove 'key' or 'key-special'
             keyElement.classList.remove('correct-position', 'correct-letter', 'incorrect-letter');
-            
-            // Apply new feedback, prioritizing green, then yellow
-            // Only update if new feedback is "better" or key hasn't been colored yet
-            const existingStyles = keyElement.classList;
-            if (fb.type === 'correct-position') {
+
+            // Apply feedback, prioritizing green, then yellow — never downgrade
+            if (fb.type === 'correct-position' || wasGreen) {
                 keyElement.classList.add('correct-position');
-            } else if (fb.type === 'correct-letter' && !existingStyles.contains('correct-position')) {
+            } else if (fb.type === 'correct-letter' || wasYellow) {
                 keyElement.classList.add('correct-letter');
-            } else if (fb.type === 'incorrect-letter' && !existingStyles.contains('correct-position') && !existingStyles.contains('correct-letter')) {
+            } else {
                 keyElement.classList.add('incorrect-letter');
             }
         }
@@ -98,7 +87,10 @@ function updateKeyboardFeedback(feedbackResults) {
 }
 
 
-function handleGuess() {
+function handleGuess(guess) {
+  if (typeof guess === 'string') {
+    currentGuessLetters = guess.toLowerCase().split('');
+  }
   if (currentGuessLetters.length !== 5) {
     displayMessage("Guess must be a 5-letter word. Use Backspace to edit.", "error");
     return null; // Indicate error
@@ -178,21 +170,78 @@ function processSubmit() { // Renamed from handleGuess to reflect it's a submiss
     displayMessage("Not enough letters. Please enter a 5-letter word.", "error");
     return;
   }
-  
+
   handleGuess(); // Uses currentGuessLetters
   // No need to clear input field as it's not the primary input method anymore
   // If the game is not over, prepare for the next guess by ensuring the grid is ready.
+  syncGuessToInputField();
   if (!gameOver) {
       updateGridDisplay(); // Clears the current row for the next input if needed, or shows empty state.
   }
+}
+
+function clearKeyboardFeedback() {
+  document.querySelectorAll('.key').forEach(key => {
+    key.classList.remove('correct-position', 'correct-letter', 'incorrect-letter');
+  });
+}
+
+function syncGuessToInputField() {
+  if (guessInputElement) {
+    guessInputElement.value = currentGuessLetters.join('');
+  }
+}
+
+function handleKeyInput(key) {
+  if (gameOver) {
+    displayMessage("Game is over. Start a new game to play again.", "info");
+    return;
+  }
+
+  const normalizedKey = String(key).toLowerCase();
+
+  if (normalizedKey === 'enter') {
+    processSubmit();
+    return;
+  }
+
+  if (normalizedKey === 'backspace' || normalizedKey === 'delete') {
+    currentGuessLetters.pop();
+    syncGuessToInputField();
+    updateGridDisplay();
+    return;
+  }
+
+  if (!/^[a-z]$/.test(normalizedKey)) {
+    return; // Ignore digits, punctuation and other non-letter keys
+  }
+
+  if (currentGuessLetters.length >= 5) {
+    displayMessage("Max letters reached for this guess.", "error");
+    return;
+  }
+
+  currentGuessLetters.push(normalizedKey);
+  syncGuessToInputField();
+  updateGridDisplay();
+}
+
+function syncGuessFromInputField() {
+  if (!guessInputElement) return;
+  const sanitized = guessInputElement.value.toLowerCase().replace(/[^a-z]/g, '').slice(0, 5);
+  guessInputElement.value = sanitized;
+  currentGuessLetters = sanitized.split('');
+  updateGridDisplay();
 }
 
 function startNewGame() {
   selectRandomWord();
   attemptsRemaining = 6; // Reset attempts
   currentAttempt = 0;
+  currentGuessLetters = [];
   gameOver = false;
   createGameGrid(); // Re-creates the grid (clears old cells and classes)
+  clearKeyboardFeedback();
   displayMessage("New game started! Enter your guess.", "info");
   guessInputElement.value = "";
   guessInputElement.focus();
@@ -206,13 +255,33 @@ document.addEventListener('DOMContentLoaded', () => {
   submitGuessButton = document.getElementById('submit-guess');
   messageAreaElement = document.getElementById('message-area');
   newGameButton = document.getElementById('new-game-button');
+  keyboardContainer = document.getElementById('keyboard-container');
   const runTestsButton = document.getElementById('run-tests-button');
 
   // Event Listeners
   submitGuessButton.addEventListener('click', processSubmit);
+  guessInputElement.addEventListener('input', syncGuessFromInputField);
   guessInputElement.addEventListener('keypress', (event) => {
     if (event.key === 'Enter') {
       processSubmit();
+    }
+  });
+
+  if (keyboardContainer) {
+    keyboardContainer.addEventListener('click', (event) => {
+      const keyElement = event.target.closest('.key');
+      if (keyElement) {
+        handleKeyInput(keyElement.dataset.key);
+      }
+    });
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target === guessInputElement) return; // The text field handles its own input
+    if (event.key === 'Backspace' || event.key === 'Enter' || /^[a-zA-Z]$/.test(event.key)) {
+      event.preventDefault();
+      handleKeyInput(event.key);
     }
   });
 
@@ -255,6 +324,7 @@ function resetGameStateForTest() {
     
     attemptsRemaining = 6;
     currentAttempt = 0;
+    currentGuessLetters = [];
     gameOver = false;
     if (gameGridElement) createGameGrid(); // Clear grid
     if (messageAreaElement) messageAreaElement.textContent = ""; // Clear messages
@@ -328,14 +398,14 @@ function testHandleGuess_CorrectLettersWrongPosition() {
 function testHandleGuess_MixedFeedback() {
   resetGameStateForTest();
   targetWord = "store";
-  const guess = "sport"; // S correct, P wrong pos, O correct, R wrong pos, T incorrect
+  const guess = "sport"; // S, O, R correct position; P not in word; T present but misplaced
   const feedback = handleGuess(guess);
   const expectedFeedback = [
     { letter: 's', type: 'correct-position' },
-    { letter: 'p', type: 'correct-letter' },
+    { letter: 'p', type: 'incorrect-letter' },
     { letter: 'o', type: 'correct-position' },
-    { letter: 'r', type: 'correct-letter' },
-    { letter: 't', type: 'incorrect-letter' },
+    { letter: 'r', type: 'correct-position' },
+    { letter: 't', type: 'correct-letter' },
   ];
   assertEquals(expectedFeedback, feedback, "testHandleGuess_MixedFeedback - Feedback");
 }
@@ -345,46 +415,20 @@ function testHandleGuess_DuplicateLetters_TargetHasMore() {
     targetWord = "apple"; // Two 'p's
     const guess = "apply"; // One 'p'
     const feedback = handleGuess(guess);
-    const expectedFeedback = [
+    const expectedApply = [
         { letter: 'a', type: 'correct-position' },
-        { letter: 'p', type: 'correct-position' }, // This 'p' matches the first 'p' in apple
-        { letter: 'p', type: 'incorrect-letter' }, // This 'p' in guess doesn't match the second 'p' in apple (which is targetWordLetters[2])
-                                                // nor is it present elsewhere after first 'p' is used.
-                                                // Correction: 'p' is in targetWord. The second 'p' in apple.
+        { letter: 'p', type: 'correct-position' },
+        { letter: 'p', type: 'correct-position' },
         { letter: 'l', type: 'correct-position' },
         { letter: 'y', type: 'incorrect-letter' },
     ];
-    // Correcting expected for "apply" vs "apple"
-    // A (pos 0) -> correct-position
-    // P (pos 1) -> correct-position (matches first P in apple)
-    // P (pos 2) -> correct-letter (matches second P in apple at pos 2, but guess P is at pos 1)
-    // L (pos 3) -> correct-position
-    // Y (pos 4) -> incorrect-letter
+    assertEquals(expectedApply, feedback, "testHandleGuess_DuplicateLetters_TargetHasMore (APPLE/APPLY) - Feedback");
 
-    // Let's re-trace handleGuess logic for target "apple", guess "apply"
-    // targetWordLetters = ['a', 'p', 'p', 'l', 'e']
-    // guessLetters = ['a', 'p', 'p', 'l', 'y']
-    // Pass 1 (Greens):
-    // guess[0] 'a' == target[0] 'a' -> feedback[0] = {type: 'correct-position'}, target[0]=null, guess[0]=null
-    // guess[1] 'p' == target[1] 'p' -> feedback[1] = {type: 'correct-position'}, target[1]=null, guess[1]=null
-    // guess[2] 'p' != target[2] 'p' (target[2] is 'p', guess[2] is 'p'. This should be green)
-    // Oh, my manual trace for "apply" was wrong, it should be:
-    // target "apple", guess "apply"
-    // a -> green (target: [null,p,p,l,e], guess: [null,p,p,l,y])
-    // p -> green (target: [null,null,p,l,e], guess: [null,null,p,l,y])
-    // p -> green (target: [null,null,null,l,e], guess: [null,null,null,l,y])
-    // l -> green (target: [null,null,null,null,e], guess: [null,null,null,null,y])
-    // y -> incorrect
-    // So the previous expected was for a different case. Let's use a better example or fix this one.
-    // New example for TargetHasMore: target "APPLE", guess "APLES" (swap P and L)
-    // A (pos 0) -> green
-    // P (pos 1) -> green
-    // L (pos 2) -> yellow (target has L at 3)
-    // E (pos 3) -> yellow (target has E at 4)
-    // S (pos 4) -> red
-
-    targetWord = "apple"; guess = "aples"; // A,P correct; L,E yellow; S red
-    const feedback_aples = handleGuess(guess);
+    // target "apple", guess "aples": A,P green; L,E yellow; S gray
+    resetGameStateForTest();
+    targetWord = "apple";
+    const guess_aples = "aples"; // A,P correct; L,E yellow; S red
+    const feedback_aples = handleGuess(guess_aples);
     const expected_aples = [
         { letter: 'a', type: 'correct-position' },
         { letter: 'p', type: 'correct-position' },
@@ -398,31 +442,16 @@ function testHandleGuess_DuplicateLetters_TargetHasMore() {
 
 function testHandleGuess_DuplicateLetters_GuessHasMore() {
     resetGameStateForTest();
-    targetWord = "apply"; // One 'p'
-    const guess = "apple";   // Two 'p's
-    // target: a p p l y, guess: a p p l e
-    // Trace: target: apply, guess: apple
-    // a -> green, target: [null,p,p,l,y], guess: [null,p,p,l,e]
-    // p -> green, target: [null,null,p,l,y], guess: [null,null,p,l,e]
-    // p -> yellow (target[2] is 'p', guess[2] is 'p'. no, target[2] is 'l'. guess[2] is 'p'. target.indexOf('p') is 1, but target[1] is null.
-    // After greens:
-    // targetWordLetters = [null, null, 'l', 'y', 'e'] (using apply as target)
-    // guessLetters = [null, null, 'p', 'l', 'e']
-    // feedbackResults = [{a, cp}, {p, cp}, UNDEFINED, UNDEFINED, UNDEFINED]
-    // Second Pass (Yellows for guess "apple" vs target "apply"):
-    // i = 0, guessLetters[0] is null
-    // i = 1, guessLetters[1] is null
-    // i = 2, guessLetters[2] is 'p'. targetWordLetters.indexOf('p') is -1. So feedback[2] = {p, incorrect}
-    // i = 3, guessLetters[3] is 'l'. targetWordLetters.indexOf('l') is 2. So feedback[3] = {l, cl}, targetWordLetters[2] = null
-    // i = 4, guessLetters[4] is 'e'. targetWordLetters.indexOf('e') is 4. So feedback[4] = {e, cl}, targetWordLetters[4] = null
-    // Expected: A(cp), P(cp), P(incorrect), L(cl), E(cl)
+    targetWord = "apply";
+    const guess = "apple";
+    // target: a p p l y, guess: a p p l e -> first four letters align exactly, 'e' is absent
     const feedback = handleGuess(guess);
     const expectedFeedback = [
         { letter: 'a', type: 'correct-position' },
         { letter: 'p', type: 'correct-position' },
-        { letter: 'p', type: 'incorrect-letter' },
-        { letter: 'l', type: 'correct-letter' },
-        { letter: 'e', type: 'correct-letter' },
+        { letter: 'p', type: 'correct-position' },
+        { letter: 'l', type: 'correct-position' },
+        { letter: 'e', type: 'incorrect-letter' },
     ];
     assertEquals(expectedFeedback, feedback, "testHandleGuess_DuplicateLetters_GuessHasMore (APPLY/APPLE) - Feedback");
 }
@@ -552,7 +581,7 @@ function runAllTests() {
     console.log("All tests passed!");
   }
   console.log("----------------------");
-  
-  // Optionally, restore to a playable game state
-  // startNewGame(); 
+
+  // Restore a playable game state, since the tests scribble over the live board
+  startNewGame();
 }
