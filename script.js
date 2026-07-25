@@ -67,17 +67,19 @@ function updateKeyboardFeedback(feedbackResults) {
     feedbackResults.forEach(fb => {
         const keyElement = document.querySelector(`.key[data-key="${fb.letter.toLowerCase()}"]`);
         if (keyElement) {
+            // Remember the best colour already known for this key before clearing it
+            const wasGreen = keyElement.classList.contains('correct-position');
+            const wasYellow = keyElement.classList.contains('correct-letter');
+
             // Clear existing feedback first, but don't remove 'key' or 'key-special'
             keyElement.classList.remove('correct-position', 'correct-letter', 'incorrect-letter');
-            
-            // Apply new feedback, prioritizing green, then yellow
-            // Only update if new feedback is "better" or key hasn't been colored yet
-            const existingStyles = keyElement.classList;
-            if (fb.type === 'correct-position') {
+
+            // Apply feedback, prioritizing green, then yellow — never downgrade
+            if (fb.type === 'correct-position' || wasGreen) {
                 keyElement.classList.add('correct-position');
-            } else if (fb.type === 'correct-letter' && !existingStyles.contains('correct-position')) {
+            } else if (fb.type === 'correct-letter' || wasYellow) {
                 keyElement.classList.add('correct-letter');
-            } else if (fb.type === 'incorrect-letter' && !existingStyles.contains('correct-position') && !existingStyles.contains('correct-letter')) {
+            } else {
                 keyElement.classList.add('incorrect-letter');
             }
         }
@@ -579,7 +581,7 @@ function runAllTests() {
     console.log("All tests passed!");
   }
   console.log("----------------------");
-  
-  // Optionally, restore to a playable game state
-  // startNewGame(); 
+
+  // Restore a playable game state, since the tests scribble over the live board
+  startNewGame();
 }
